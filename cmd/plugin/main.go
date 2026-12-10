@@ -70,6 +70,9 @@ func run() int {
 		if changelog != "" {
 			fmt.Printf("notes:\n%s\n", changelog)
 		}
+		if cfg.Assets != "" {
+			fmt.Printf("configured assets: %s\n", cfg.Assets)
+		}
 		return 0
 	}
 
@@ -78,6 +81,10 @@ func run() int {
 
 	client := plugin.New(cfg)
 	if _, err := client.CreateRelease(ctx, tagName, changelog); err != nil {
+		fmt.Fprintln(os.Stderr, "provider-bitbucket:", err)
+		return 1
+	}
+	if err := client.UploadConfiguredAssets(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "provider-bitbucket:", err)
 		return 1
 	}
