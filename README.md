@@ -8,7 +8,13 @@
 
 Publishes the semrel release to Bitbucket.
 
-This plugin is distributed as the standalone Go binary `semrel-plugin-provider-bitbucket`. Semrel executes the binary as a subprocess, provides plugin configuration through `SEMREL_PLUGIN_*` environment variables, provides release context through `SEMREL_*` environment variables, reads standard output, and treats exit code `0` as success and any non-zero exit code as failure. Install the binary in `~/.semrel/plugins/` or anywhere on your `$PATH`.
+This plugin is distributed as the standalone Go binary
+`semrel-plugin-provider-bitbucket`. Semrel executes the binary as a subprocess,
+provides plugin configuration through `SEMREL_PLUGIN_*` environment variables,
+provides release context through `SEMREL_*` environment variables, reads
+standard output, and treats exit code `0` as success and any non-zero exit code
+as failure. Install the binary in `~/.semrel/plugins/` or anywhere on your
+`$PATH`.
 
 ## Installation
 
@@ -20,13 +26,15 @@ go install github.com/SemRels/provider-bitbucket/cmd/plugin@latest
 
 ### Docker
 
-Pre-built, multi-platform images (linux/amd64, linux/arm64) are published to the GitHub Container Registry on every release:
+Pre-built, multi-platform images (linux/amd64, linux/arm64) are published to the
+GitHub Container Registry on every release:
 
 ```bash
 docker pull ghcr.io/semrels/provider-bitbucket:latest
 ```
 
-Images are signed with [cosign](https://github.com/sigstore/cosign) and include a full SBOM attestation. Verify the signature:
+Images are signed with [cosign](https://github.com/sigstore/cosign) and include
+a full SBOM attestation. Verify the signature:
 
 ```bash
 cosign verify ghcr.io/semrels/provider-bitbucket:latest \
@@ -52,7 +60,10 @@ plugins:
 
 ## Options
 
-Every option can be set as an entry under `args` in `.semrel.yaml`. semrel passes each entry to the plugin as the environment variable shown in the table, so you can also set that variable directly (for example in your CI environment) instead of using `args`.
+Every option can be set as an entry under `args` in `.semrel.yaml`. semrel
+passes each entry to the plugin as the environment variable shown in the table,
+so you can also set that variable directly (for example in your CI environment)
+instead of using `args`.
 
 | Argument | Environment variable | Required | Description | Default |
 | --- | --- | --- | --- | --- |
@@ -73,7 +84,12 @@ Every option can be set as an entry under `args` in `.semrel.yaml`. semrel passe
 
 ## Example behavior
 
-The plugin uploads the generated changelog file and any files matched by `SEMREL_PLUGIN_ASSETS` to Bitbucket repository downloads. Bitbucket Cloud does not associate these downloads with an individual release entry. A missing match or failed upload returns an error. By default it posts an idempotent link comment to associated pull requests. Set `SEMREL_PLUGIN_COMMENT_ON_PRS` to `false` to disable comments.
+The plugin uploads the generated changelog file and any files matched by
+`SEMREL_PLUGIN_ASSETS` to Bitbucket repository downloads. Bitbucket Cloud does
+not associate these downloads with an individual release entry. A missing match
+or failed upload returns an error. By default it posts an idempotent link
+comment to associated pull requests. Set `SEMREL_PLUGIN_COMMENT_ON_PRS` to
+`false` to disable comments.
 
 ## License
 
