@@ -18,6 +18,14 @@ as failure. Install the binary in `~/.semrel/plugins/` or anywhere on your
 
 ## Installation
 
+```sh
+semrel plugin install @semrel/provider-bitbucket
+```
+
+This installs the binary from the registry and records its checksums in
+`.semrel.lock`. See the [plugin documentation] for configuration, prerequisites,
+and dry-run behavior.
+
 ### Binary
 
 ```bash
@@ -94,3 +102,5 @@ comment to associated pull requests. Set `SEMREL_PLUGIN_COMMENT_ON_PRS` to
 ## License
 
 Apache-2.0
+
+[plugin documentation]: https://www.semrel.io/plugins/providers/provider-bitbucket/
