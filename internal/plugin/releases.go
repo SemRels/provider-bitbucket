@@ -42,6 +42,7 @@ type Client struct {
 	commentOnPRs     bool
 	commitHashes     []string
 	commentConfigErr error
+	notesFilename    string
 }
 
 // Config configures the Bitbucket client.
@@ -55,22 +56,28 @@ type Config struct {
 	Timeout          time.Duration
 	CommentOnPRs     bool
 	CommitHashes     []string
+	NotesFilename    string
 	commentConfigErr error
 }
 
-func ConfigFromEnv() Config {
-	commentOnPRs, commentConfigErr := parseBool(os.Getenv("SEMREL_PLUGIN_COMMENT_ON_PRS"))
-	workspace := strings.TrimSpace(os.Getenv("SEMREL_PLUGIN_WORKSPACE"))
+// ConfigFromEnv loads the client configuration through getenv (os.Getenv
+// when nil).
+func ConfigFromEnv(getenv func(string) string) Config {
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	commentOnPRs, commentConfigErr := parseBool(getenv("SEMREL_PLUGIN_COMMENT_ON_PRS"))
+	workspace := strings.TrimSpace(getenv("SEMREL_PLUGIN_WORKSPACE"))
 	if workspace == "" {
-		workspace = strings.TrimSpace(os.Getenv("BITBUCKET_WORKSPACE"))
+		workspace = strings.TrimSpace(getenv("BITBUCKET_WORKSPACE"))
 	}
 
-	repo := strings.TrimSpace(os.Getenv("SEMREL_PLUGIN_REPO"))
+	repo := strings.TrimSpace(getenv("SEMREL_PLUGIN_REPO"))
 	if repo == "" {
-		repo = strings.TrimSpace(os.Getenv("BITBUCKET_REPO_SLUG"))
+		repo = strings.TrimSpace(getenv("BITBUCKET_REPO_SLUG"))
 	}
 	if workspace == "" || repo == "" {
-		fullName := strings.TrimSpace(os.Getenv("BITBUCKET_REPO_FULL_NAME"))
+		fullName := strings.TrimSpace(getenv("BITBUCKET_REPO_FULL_NAME"))
 		parts := strings.SplitN(fullName, "/", 2)
 		if len(parts) == 2 {
 			if workspace == "" {
@@ -82,34 +89,35 @@ func ConfigFromEnv() Config {
 		}
 	}
 
-	username := strings.TrimSpace(os.Getenv("SEMREL_PLUGIN_USERNAME"))
+	username := strings.TrimSpace(getenv("SEMREL_PLUGIN_USERNAME"))
 	if username == "" {
-		username = strings.TrimSpace(os.Getenv("BITBUCKET_USERNAME"))
+		username = strings.TrimSpace(getenv("BITBUCKET_USERNAME"))
 	}
 
-	appPassword := strings.TrimSpace(os.Getenv("SEMREL_PLUGIN_APP_PASSWORD"))
+	appPassword := strings.TrimSpace(getenv("SEMREL_PLUGIN_APP_PASSWORD"))
 	if appPassword == "" {
-		appPassword = strings.TrimSpace(os.Getenv("BITBUCKET_APP_PASSWORD"))
+		appPassword = strings.TrimSpace(getenv("BITBUCKET_APP_PASSWORD"))
 	}
 	if appPassword == "" {
-		appPassword = strings.TrimSpace(os.Getenv("SEMREL_PLUGIN_TOKEN"))
+		appPassword = strings.TrimSpace(getenv("SEMREL_PLUGIN_TOKEN"))
 	}
 	if appPassword == "" {
-		appPassword = strings.TrimSpace(os.Getenv("BITBUCKET_TOKEN"))
+		appPassword = strings.TrimSpace(getenv("BITBUCKET_TOKEN"))
 	}
 
 	cfg := Config{
-		BaseURL:          coalesce(strings.TrimSpace(os.Getenv("SEMREL_PLUGIN_BASE_URL")), defaultBaseURL),
+		BaseURL:          coalesce(strings.TrimSpace(getenv("SEMREL_PLUGIN_BASE_URL")), defaultBaseURL),
 		Workspace:        workspace,
 		RepoSlug:         repo,
 		Username:         username,
 		AppPassword:      appPassword,
-		Assets:           strings.TrimSpace(os.Getenv("SEMREL_PLUGIN_ASSETS")),
+		Assets:           strings.TrimSpace(getenv("SEMREL_PLUGIN_ASSETS")),
+		NotesFilename:    strings.TrimSpace(getenv("SEMREL_PLUGIN_NOTES_FILENAME")),
 		CommentOnPRs:     commentOnPRs,
 		commentConfigErr: commentConfigErr,
 	}
 	if cfg.CommentOnPRs && cfg.commentConfigErr == nil {
-		hashes := strings.TrimSpace(os.Getenv("SEMREL_COMMIT_HASHES"))
+		hashes := strings.TrimSpace(getenv("SEMREL_COMMIT_HASHES"))
 		if hashes != "" {
 			if err := json.Unmarshal([]byte(hashes), &cfg.CommitHashes); err != nil {
 				cfg.commentConfigErr = fmt.Errorf("SEMREL_COMMIT_HASHES must be a JSON array: %w", err)
@@ -140,6 +148,7 @@ func NewClient(cfg Config) *Client {
 		commentOnPRs:     cfg.CommentOnPRs,
 		commitHashes:     cfg.CommitHashes,
 		commentConfigErr: cfg.commentConfigErr,
+		notesFilename:    strings.TrimSpace(cfg.NotesFilename),
 	}
 }
 
@@ -319,7 +328,7 @@ type Download struct {
 }
 
 func (c *Client) CreateRelease(ctx context.Context, tagName, changelog string) (*Download, error) {
-	fileName := strings.TrimSpace(os.Getenv("SEMREL_PLUGIN_NOTES_FILENAME"))
+	fileName := c.notesFilename
 	if fileName == "" {
 		fileName = strings.TrimSpace(tagName) + ".md"
 	}
