@@ -7,92 +7,105 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
+	"io"
 	"strings"
 	"time"
 
 	plugin "github.com/SemRels/provider-bitbucket/internal/plugin"
+	"github.com/SemRels/semrel-api/sdk"
 )
 
-const pluginSchemaVersion = 1
+const (
+	pluginName          = "provider-bitbucket"
+	pluginSchemaVersion = 1
+	runTimeout          = 30 * time.Second
+)
+
+// version is set at build time via -ldflags "-X main.version=...".
+var version = "dev"
 
 func main() {
-	_, _ = fmt.Fprintf(os.Stderr, "plugin_schema_version=%d\n", pluginSchemaVersion)
-	os.Exit(run())
+	sdk.Serve(sdk.Plugin{
+		Name:           pluginName,
+		Version:        version,
+		SchemaVersion:  pluginSchemaVersion,
+		SupportsDryRun: true,
+		Provider:       newProviderServer(),
+	})
 }
 
-func run() int {
-	cfg := plugin.ConfigFromEnv()
+func run(ctx context.Context, getenv func(string) string, stdout, stderr io.Writer) int {
+	cfg := plugin.ConfigFromEnv(getenv)
 	if err := cfg.Validate(); err != nil {
-		fmt.Fprintln(os.Stderr, "provider-bitbucket:", err)
+		_, _ = fmt.Fprintln(stderr, "provider-bitbucket:", err)
 		return 1
 	}
 
-	dryRunValue := strings.TrimSpace(os.Getenv("SEMREL_DRY_RUN"))
+	dryRunValue := strings.TrimSpace(getenv("SEMREL_DRY_RUN"))
 	dryRun := strings.EqualFold(dryRunValue, "true") || dryRunValue == "1"
 	if !dryRun && (cfg.Username == "" || cfg.AppPassword == "") {
-		fmt.Fprintln(os.Stderr, "provider-bitbucket: SEMREL_PLUGIN_USERNAME and SEMREL_PLUGIN_APP_PASSWORD are required")
+		_, _ = fmt.Fprintln(stderr, "provider-bitbucket: SEMREL_PLUGIN_USERNAME and SEMREL_PLUGIN_APP_PASSWORD are required")
 		return 1
 	}
 	if cfg.Workspace == "" || cfg.RepoSlug == "" {
-		fmt.Fprintln(os.Stderr, "provider-bitbucket: SEMREL_PLUGIN_WORKSPACE and SEMREL_PLUGIN_REPO are required")
+		_, _ = fmt.Fprintln(stderr, "provider-bitbucket: SEMREL_PLUGIN_WORKSPACE and SEMREL_PLUGIN_REPO are required")
 		return 1
 	}
 
-	tagName := strings.TrimSpace(os.Getenv("SEMREL_TAG_NAME"))
+	tagName := strings.TrimSpace(getenv("SEMREL_TAG_NAME"))
 	if tagName == "" {
-		tagName = strings.TrimSpace(os.Getenv("SEMREL_VERSION"))
+		tagName = strings.TrimSpace(getenv("SEMREL_VERSION"))
 	}
 	if tagName == "" {
-		tagName = strings.TrimSpace(os.Getenv("SEMREL_NEXT_VERSION"))
+		tagName = strings.TrimSpace(getenv("SEMREL_NEXT_VERSION"))
 	}
 	if tagName == "" {
-		fmt.Fprintln(os.Stderr, "provider-bitbucket: SEMREL_TAG_NAME is required")
+		_, _ = fmt.Fprintln(stderr, "provider-bitbucket: SEMREL_TAG_NAME is required")
 		return 1
 	}
 
-	changelog := os.Getenv("SEMREL_CHANGELOG")
+	changelog := getenv("SEMREL_CHANGELOG")
 	if dryRun {
 		if cfg.Username == "" || cfg.AppPassword == "" {
-			fmt.Fprintln(os.Stderr, "[dry-run] provider-bitbucket: would need BITBUCKET_TOKEN (or SEMREL_PLUGIN_USERNAME and SEMREL_PLUGIN_APP_PASSWORD) to create release")
+			_, _ = fmt.Fprintln(stderr, "[dry-run] provider-bitbucket: would need BITBUCKET_TOKEN (or SEMREL_PLUGIN_USERNAME and SEMREL_PLUGIN_APP_PASSWORD) to create release")
 		}
-		fmt.Fprintf(os.Stderr, "[dry-run] provider-bitbucket: would create release %s for %s/%s\n", tagName, cfg.Workspace, cfg.RepoSlug)
+		_, _ = fmt.Fprintf(stderr, "[dry-run] provider-bitbucket: would create release %s for %s/%s\n", tagName, cfg.Workspace, cfg.RepoSlug)
 
-		notesFile := strings.TrimSpace(os.Getenv("SEMREL_PLUGIN_NOTES_FILENAME"))
+		notesFile := cfg.NotesFilename
 		if notesFile == "" {
 			notesFile = tagName + ".md"
 		}
-		fmt.Printf("provider-bitbucket: [dry-run] would create release %s\n", tagName)
-		fmt.Printf("tag: %s\n", tagName)
-		fmt.Printf("title: %s\n", tagName)
-		fmt.Printf("target: %s/repositories/%s/%s/downloads\n", strings.TrimRight(cfg.BaseURL, "/"), cfg.Workspace, cfg.RepoSlug)
-		fmt.Printf("assets: %s\n", notesFile)
+		_, _ = fmt.Fprintf(stdout, "provider-bitbucket: [dry-run] would create release %s\n", tagName)
+		_, _ = fmt.Fprintf(stdout, "tag: %s\n", tagName)
+		_, _ = fmt.Fprintf(stdout, "title: %s\n", tagName)
+		_, _ = fmt.Fprintf(stdout, "target: %s/repositories/%s/%s/downloads\n", strings.TrimRight(cfg.BaseURL, "/"), cfg.Workspace, cfg.RepoSlug)
+		_, _ = fmt.Fprintf(stdout, "assets: %s\n", notesFile)
 		if changelog != "" {
-			fmt.Printf("notes:\n%s\n", changelog)
+			_, _ = fmt.Fprintf(stdout, "notes:\n%s\n", changelog)
 		}
 		if cfg.Assets != "" {
-			fmt.Printf("configured assets: %s\n", cfg.Assets)
+			_, _ = fmt.Fprintf(stdout, "configured assets: %s\n", cfg.Assets)
 		}
 		return 0
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, runTimeout)
 	defer cancel()
 
 	client := plugin.New(cfg)
 	if _, err := client.CreateRelease(ctx, tagName, changelog); err != nil {
-		fmt.Fprintln(os.Stderr, "provider-bitbucket:", err)
+		_, _ = fmt.Fprintln(stderr, "provider-bitbucket:", err)
 		return 1
 	}
 	if err := client.UploadConfiguredAssets(ctx); err != nil {
-		fmt.Fprintln(os.Stderr, "provider-bitbucket:", err)
+		_, _ = fmt.Fprintln(stderr, "provider-bitbucket:", err)
 		return 1
 	}
 	if err := client.CommentOnPullRequests(ctx, tagName); err != nil {
-		fmt.Fprintln(os.Stderr, "provider-bitbucket:", err)
+		_, _ = fmt.Fprintln(stderr, "provider-bitbucket:", err)
 		return 1
 	}
 
-	fmt.Printf("provider-bitbucket: release %s created\n", tagName)
+	_, _ = fmt.Fprintf(stdout, "provider-bitbucket: release %s created\n", tagName)
 	return 0
 }

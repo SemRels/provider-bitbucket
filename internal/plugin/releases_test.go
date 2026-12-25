@@ -39,7 +39,7 @@ func TestConfigFromEnv(t *testing.T) {
 	t.Setenv("BITBUCKET_APP_PASSWORD", "pass")
 	t.Setenv("SEMREL_PLUGIN_ASSETS", "dist/*.tar.gz, SBOM.json")
 
-	cfg := bitbucket.ConfigFromEnv()
+	cfg := bitbucket.ConfigFromEnv(os.Getenv)
 
 	if cfg.BaseURL != "https://example.test/api" || cfg.Workspace != "workspace" || cfg.RepoSlug != "repo" || cfg.Username != "user" || cfg.AppPassword != "pass" {
 		t.Fatalf("unexpected config: %#v", cfg)
@@ -59,7 +59,7 @@ func TestConfigFromEnvCanDisablePullRequestComments(t *testing.T) {
 	t.Setenv("SEMREL_PLUGIN_APP_PASSWORD", "pass")
 	t.Setenv("SEMREL_PLUGIN_COMMENT_ON_PRS", "false")
 
-	cfg := bitbucket.ConfigFromEnv()
+	cfg := bitbucket.ConfigFromEnv(os.Getenv)
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("Config.Validate() error: %v", err)
 	}

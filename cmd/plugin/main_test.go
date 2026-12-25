@@ -6,7 +6,7 @@ package main
 
 import (
 	"bytes"
-	"io"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,39 +15,11 @@ import (
 	"testing"
 )
 
-func captureOutput(t *testing.T, fn func() int) (int, string, string) {
+func runWithProcessEnv(t *testing.T) (int, string, string) {
 	t.Helper()
 
-	stdoutReader, stdoutWriter, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("stdout pipe: %v", err)
-	}
-	stderrReader, stderrWriter, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("stderr pipe: %v", err)
-	}
-
-	oldStdout := os.Stdout
-	oldStderr := os.Stderr
-	os.Stdout = stdoutWriter
-	os.Stderr = stderrWriter
-	defer func() {
-		os.Stdout = oldStdout
-		os.Stderr = oldStderr
-	}()
-
-	exitCode := fn()
-
-	_ = stdoutWriter.Close()
-	_ = stderrWriter.Close()
-
-	var stdout bytes.Buffer
-	var stderr bytes.Buffer
-	_, _ = io.Copy(&stdout, stdoutReader)
-	_, _ = io.Copy(&stderr, stderrReader)
-	_ = stdoutReader.Close()
-	_ = stderrReader.Close()
-
+	var stdout, stderr bytes.Buffer
+	exitCode := run(context.Background(), os.Getenv, &stdout, &stderr)
 	return exitCode, stdout.String(), stderr.String()
 }
 
@@ -56,7 +28,7 @@ func TestRunRequiresCredentials(t *testing.T) {
 	t.Setenv("SEMREL_PLUGIN_REPO", "repo")
 	t.Setenv("SEMREL_TAG_NAME", "v1.2.3")
 
-	exitCode, _, stderr := captureOutput(t, run)
+	exitCode, _, stderr := runWithProcessEnv(t)
 
 	if exitCode != 1 {
 		t.Fatalf("exitCode = %d, want 1", exitCode)
@@ -75,7 +47,7 @@ func TestRunDryRun(t *testing.T) {
 	t.Setenv("SEMREL_CHANGELOG", "## 1.2.3\n- feature")
 	t.Setenv("SEMREL_DRY_RUN", "true")
 
-	exitCode, stdout, stderr := captureOutput(t, run)
+	exitCode, stdout, stderr := runWithProcessEnv(t)
 
 	if exitCode != 0 {
 		t.Fatalf("exitCode = %d, want 0", exitCode)
@@ -98,7 +70,7 @@ func TestRunDryRunWithoutCredentials(t *testing.T) {
 	t.Setenv("SEMREL_CHANGELOG", "dry run notes")
 	t.Setenv("SEMREL_DRY_RUN", "true")
 
-	exitCode, stdout, stderr := captureOutput(t, run)
+	exitCode, stdout, stderr := runWithProcessEnv(t)
 
 	if exitCode != 0 {
 		t.Fatalf("exitCode = %d, want 0", exitCode)
@@ -129,7 +101,7 @@ func TestNumericDryRunDoesNotCreateRelease(t *testing.T) {
 	t.Setenv("SEMREL_TAG_NAME", "v1.2.3")
 	t.Setenv("SEMREL_DRY_RUN", "1")
 
-	code, stdout, stderr := captureOutput(t, run)
+	code, stdout, stderr := runWithProcessEnv(t)
 	if requests.Load() != 0 {
 		t.Fatalf("dry-run made %d HTTP requests", requests.Load())
 	}
@@ -144,7 +116,7 @@ func TestRunRequiresTag(t *testing.T) {
 	t.Setenv("SEMREL_PLUGIN_WORKSPACE", "workspace")
 	t.Setenv("SEMREL_PLUGIN_REPO", "repo")
 
-	exitCode, _, stderr := captureOutput(t, run)
+	exitCode, _, stderr := runWithProcessEnv(t)
 
 	if exitCode != 1 {
 		t.Fatalf("exitCode = %d, want 1", exitCode)
@@ -174,7 +146,7 @@ func TestRunSuccess(t *testing.T) {
 	t.Setenv("SEMREL_TAG_NAME", "v1.2.3")
 	t.Setenv("SEMREL_CHANGELOG", "notes")
 
-	exitCode, stdout, stderr := captureOutput(t, run)
+	exitCode, stdout, stderr := runWithProcessEnv(t)
 
 	if exitCode != 0 {
 		t.Fatalf("exitCode = %d, want 0", exitCode)
@@ -200,7 +172,7 @@ func TestRunFailure(t *testing.T) {
 	t.Setenv("SEMREL_PLUGIN_REPO", "repo")
 	t.Setenv("SEMREL_TAG_NAME", "v1.2.3")
 
-	exitCode, _, stderr := captureOutput(t, run)
+	exitCode, _, stderr := runWithProcessEnv(t)
 
 	if exitCode != 1 {
 		t.Fatalf("exitCode = %d, want 1", exitCode)
